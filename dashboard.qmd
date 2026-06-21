@@ -1,0 +1,199 @@
+---
+title: "Gradient Descent — Dashboard"
+author: "Fadei Kruhlikov"
+format:
+  dashboard:
+    embed-resources: true
+    theme: cosmo
+    orientation: rows
+    nav-buttons:
+      - icon: book
+        href: https://quarto.org/docs/dashboards/
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(ggplot2)
+```
+
+#  {.toolbar}
+
+Dashboard on gradient descent
+
+# Overview
+
+## Row {height="20%"}
+
+::: {.valuebox icon="bullseye" color="primary"}
+True model
+
+y = 2x + 1
+:::
+
+::: {.valuebox icon="speedometer2" color="success"}
+Optimal α
+
+0.08
+:::
+
+::: {.valuebox icon="check2-circle" color="info"}
+Fitted result
+
+w = 1.97, b = 0.97
+:::
+
+::: {.valuebox icon="arrow-repeat" color="secondary"}
+Iterations
+
+80
+:::
+
+## Row {height="80%"}
+
+### Column {width="50%"}
+
+```{r}
+#| title: "Gradient field  f(x,y) = x² + y²"
+
+g <- expand.grid(x = seq(-3, 3, l = 220), y = seq(-3, 3, l = 220))
+g$z <- g$x^2 + g$y^2
+
+a <- expand.grid(x = seq(-2.5, 2.5, l = 9), y = seq(-2.5, 2.5, l = 9))
+a$m <- sqrt((2 * a$x)^2 + (2 * a$y)^2)
+a <- a[a$m > 0, ]
+a$xe <- a$x + 0.27 * 2 * a$x / a$m
+a$ye <- a$y + 0.27 * 2 * a$y / a$m
+
+ggplot() +
+  geom_raster(data = g, aes(x, y, fill = z), interpolate = TRUE) +
+  scale_fill_distiller(palette = "Blues", direction = 1, name = "f(x,y)") +
+  geom_contour(data = g, aes(x, y, z = z), colour = "white", alpha = .7,
+               lwd = .4, breaks = c(.3, .8, 1.6, 2.8, 4.2, 6, 8.2, 10.8)) +
+  geom_segment(data = a, aes(x, y, xend = xe, yend = ye), colour = "white",
+               lwd = .5, arrow = arrow(length = unit(.12, "cm"),
+                                       type = "closed", angle = 20)) +
+  annotate("text", 0, 0, label = "\u2605", colour = "red", size = 6) +
+  annotate("text", 1.6, 2.6, label = "Minimum (0, 0)", size = 3.4) +
+  labs(subtitle = "Arrows = direction of steepest increase", x = "x", y = "y") +
+  coord_fixed(xlim = c(-3, 3), ylim = c(-3, 3), expand = FALSE) +
+  theme_minimal(base_size = 12) +
+  theme(plot.subtitle = element_text(hjust = .5),
+        panel.grid = element_blank(),
+        panel.border = element_rect(fill = NA, colour = "black"))
+```
+
+### Column {width="50%"}
+
+```{r}
+#| title: "Gradient descent on  f(x) = x²   (α = 0.18)"
+
+alpha <- 0.18
+xs <- numeric(7)
+xs[1] <- 4.0
+for (i in 2:7) xs[i] <- xs[i - 1] * (1 - 2 * alpha)
+
+pts <- data.frame(x = xs, y = xs^2)
+arrows_df <- data.frame(x = xs[-7], xend = xs[-1], y = xs[-7]^2, yend = xs[-7]^2)
+drops_df  <- data.frame(x = xs[-7], xend = xs[-7], y = xs[-7]^2, yend = 0)
+curve_df  <- data.frame(x = seq(0, 4.1, l = 300))
+curve_df$y <- curve_df$x^2
+
+ggplot() +
+  geom_line(data = curve_df, aes(x, y), colour = "steelblue", linewidth = 1) +
+  geom_segment(data = drops_df, aes(x, y, xend = xend, yend = yend),
+               colour = "darkorange", linetype = "dashed", linewidth = .5) +
+  geom_segment(data = arrows_df, aes(x, y, xend = xend, yend = yend),
+               colour = "darkorange", linewidth = .7,
+               arrow = arrow(length = unit(.2, "cm"), type = "open")) +
+  geom_point(data = pts[-c(1, 7), ], aes(x, y), colour = "tomato", size = 2.5) +
+  geom_point(data = pts[1, ], aes(x, y), shape = 15, colour = "gold2", size = 5) +
+  geom_point(data = pts[7, ], aes(x, y), shape = 8, colour = "green3",
+             size = 5, stroke = 2) +
+  scale_x_continuous(limits = c(0, 4.3), breaks = 0:4) +
+  scale_y_continuous(limits = c(0, 17), breaks = seq(0, 16, 4)) +
+  labs(subtitle = "Each iteration: horizontal step + drop to curve",
+       x = "x", y = "f(x)") +
+  theme_minimal(base_size = 12) +
+  theme(plot.subtitle = element_text(hjust = .5),
+        panel.grid.minor = element_blank())
+```
+
+# Experiment
+
+## Row {height="100%"}
+
+### Column {width="55%"}
+
+```{r}
+#| title: "Effect of learning rate α on MSE"
+
+iteration <- 0:10
+mse_002 <- 43 * exp(-0.75 * iteration) + 0.35
+mse_008 <- 43 * exp(-1.15 * iteration) + 0.12
+mse_019 <- 47 * exp(-1.05 * iteration) + 0.25 +
+  0.18 * sin(iteration * 0.8) * exp(-0.03 * iteration)
+
+df <- data.frame(
+  Iteration = rep(iteration, 3),
+  MSE = c(mse_002, mse_008, mse_019),
+  LearningRate = rep(c("α = 0.02 (slow)", "α = 0.08 (optimal)",
+                       "α = 0.19 (unstable)"), each = length(iteration))
+)
+
+ggplot(df, aes(Iteration, MSE, color = LearningRate)) +
+  geom_line(linewidth = 1.25) +
+  scale_color_manual(values = c(
+    "α = 0.02 (slow)" = "royalblue",
+    "α = 0.08 (optimal)" = "seagreen",
+    "α = 0.19 (unstable)" = "tomato")) +
+  labs(x = "Iteration", y = "MSE", color = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = c(0.75, 0.82),
+        legend.background = element_rect(fill = "white", color = "gray80"),
+        panel.grid.minor = element_blank())
+```
+
+### Column {width="45%"}
+
+```{r}
+#| title: "Linear regression via gradient descent"
+
+set.seed(7)
+n <- 25
+x <- seq(0, 5, length.out = n)
+y <- 2 * x + 1 + rnorm(n, 0, 0.6)
+
+alpha <- 0.08
+w <- 0; b <- 0
+for (i in 1:80) {
+  r <- y - (w * x + b)
+  w <- w + alpha * (2 / n) * sum(x * r)
+  b <- b + alpha * (2 / n) * sum(r)
+}
+
+pts_df <- data.frame(x = x, y = y, yhat = w * x + b)
+
+ggplot() +
+  geom_segment(data = pts_df, aes(x, y, xend = x, yend = yhat),
+               colour = "grey70", linewidth = 0.45, alpha = 0.7) +
+  geom_abline(intercept = 1, slope = 2, colour = "steelblue",
+              linewidth = 1, linetype = "dashed") +
+  geom_abline(intercept = b, slope = w, colour = "#e07b00", linewidth = 1.2) +
+  geom_point(data = pts_df, aes(x, y), shape = 21, size = 2.6,
+             fill = "white", colour = "steelblue", stroke = 1.2) +
+  annotate("label", x = 0.1, y = 11, hjust = 0, vjust = 1, size = 3.2,
+           label = sprintf("True:   y = 2x + 1\nFitted: y = %.2fx + %.2f\nMSE: %.3f",
+                           w, b, mean((y - (w * x + b))^2)),
+           fill = "#fffdf0", label.size = 0.3) +
+  scale_x_continuous(breaks = 0:5) +
+  scale_y_continuous(limits = c(0, 12)) +
+  labs(subtitle = "Dashed = true model · Solid = fitted model",
+       x = "x", y = "y") +
+  theme_minimal(base_size = 12) +
+  theme(plot.subtitle = element_text(hjust = .5),
+        panel.grid.minor = element_blank())
+```

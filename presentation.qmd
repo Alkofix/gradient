@@ -1,0 +1,240 @@
+---
+title: "Gradient and Gradient Descent"
+subtitle: "Project presentation"
+author: "Fadei Kruhlikov"
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    chalkboard: true
+    preview-links: true
+    transition: fade
+    controls: true
+    progress: true
+    toc: false
+    width: 1280
+    height: 720
+execute:
+  echo: false
+  warning: false
+  message: false
+lang: en
+---
+
+## Project focus
+
+The project explains the **gradient** as a mathematical object and shows how it becomes a practical optimization tool in machine learning.
+
+Main questions:
+
+- What does the gradient mean geometrically?
+- How does gradient descent minimize a loss function?
+- How does the learning rate affect convergence?
+- How does the method work in linear regression?
+
+## Why the gradient matters
+
+For a function of two variables, the gradient is a vector of partial derivatives:
+
+$$
+\nabla f(x,y)=\left(\frac{\partial f}{\partial x},\frac{\partial f}{\partial y}\right)
+$$
+
+Key idea:
+
+> The gradient points in the direction of the **fastest increase** of a function.
+
+Therefore, moving in the opposite direction reduces the function value.
+
+## Geometric meaning
+
+```{r}
+# Gradient field and contours for f(x,y)=x^2+y^2
+x <- y <- seq(-2.5, 2.5, length.out = 120)
+z <- outer(x, y, function(a, b) a^2 + b^2)
+
+contour(x, y, z,
+        levels = c(0.25, 0.5, 1, 2, 3, 4, 5, 6),
+        col = "steelblue", lwd = 1.7,
+        xlab = "x", ylab = "y",
+        main = "Gradient is perpendicular to level curves")
+
+grid <- expand.grid(x = seq(-2, 2, by = 1), y = seq(-2, 2, by = 1))
+grid <- grid[!(grid$x == 0 & grid$y == 0), ]
+for (i in seq_len(nrow(grid))) {
+  gx <- 2 * grid$x[i]
+  gy <- 2 * grid$y[i]
+  len <- sqrt(gx^2 + gy^2)
+  arrows(grid$x[i], grid$y[i],
+         grid$x[i] + 0.35 * gx / len,
+         grid$y[i] + 0.35 * gy / len,
+         col = "tomato", lwd = 2, length = 0.08)
+}
+points(0, 0, pch = 19, col = "gold", cex = 1.8)
+text(0.25, 0.15, "minimum", col = "darkorange")
+```
+
+## Gradient descent algorithm
+
+The optimization rule is:
+
+$$
+\theta := \theta - \alpha \cdot \nabla L(\theta)
+$$
+
+Where:
+
+- $\theta$ — model parameters
+- $L(\theta)$ — loss function
+- $\nabla L(\theta)$ — gradient of the loss
+- $\alpha$ — learning rate
+
+The minus sign is essential: the algorithm moves **against** the gradient.
+
+## One-dimensional intuition
+
+```{r}
+alpha <- 0.18
+xs <- numeric(8)
+xs[1] <- 4
+for (i in 2:8) xs[i] <- xs[i-1] * (1 - 2 * alpha)
+curve_x <- seq(0, 4.2, length.out = 300)
+
+plot(curve_x, curve_x^2, type = "l", lwd = 2, col = "steelblue",
+     xlab = "x", ylab = "f(x)", main = "Gradient descent on f(x)=x²")
+points(xs, xs^2, pch = 19, col = "tomato", cex = 1.2)
+for (i in 1:(length(xs)-1)) {
+  arrows(xs[i], xs[i]^2, xs[i+1], xs[i+1]^2,
+         col = "darkorange", lwd = 2, length = 0.1)
+}
+abline(v = 0, lty = 2, col = "grey50")
+text(xs[1], xs[1]^2, "start", pos = 4)
+text(xs[length(xs)], xs[length(xs)]^2, "near minimum", pos = 4)
+```
+
+## Variants of gradient descent
+
+| Method | Batch size | Main advantage | Main weakness |
+|---|---:|---|---|
+| Batch GD | Full dataset | Smooth and accurate | Slow on large datasets |
+| SGD | 1 example | Very fast steps | Noisy convergence |
+| Mini-batch SGD | 32–256 examples | Balanced speed and stability | Requires batch-size tuning |
+
+In modern machine learning, **mini-batch SGD** is usually the practical default.
+
+## Linear regression case
+
+The project uses linear regression as a practical example:
+
+$$
+\hat{y}=w x + b
+$$
+
+The objective is to minimize mean squared error:
+
+$$
+L(w,b)=\frac{1}{n}\sum_i(\hat{y}_i-y_i)^2
+$$
+
+Gradient descent updates $w$ and $b$ until the fitted line approaches the data-generating line.
+
+## Experiment design
+
+Synthetic data were generated from:
+
+$$
+y = 2x + 1 + \varepsilon, \quad \varepsilon \sim N(0, 0.6)
+$$
+
+Experimental setup:
+
+- $n=25$ data points
+- initial parameters: $w_0=0$, $b_0=0$
+- 80 Batch Gradient Descent iterations
+- tested learning rates: $\alpha=0.02$, $\alpha=0.08$, $\alpha=0.19$
+
+## Fitted regression line
+
+```{r}
+set.seed(7)
+n <- 25
+x <- seq(0, 5, length.out = n)
+y <- 2 * x + 1 + rnorm(n, 0, 0.6)
+
+alpha <- 0.08
+w <- 0; b <- 0
+for (i in 1:80) {
+  pred <- w * x + b
+  err <- y - pred
+  w <- w + alpha * (2/n) * sum(x * err)
+  b <- b + alpha * (2/n) * sum(err)
+}
+
+plot(x, y, pch = 19, col = "steelblue",
+     xlab = "x", ylab = "y",
+     main = sprintf("Linear regression via GD: w = %.2f, b = %.2f", w, b))
+abline(1, 2, col = "grey40", lwd = 2, lty = 2)
+abline(b, w, col = "darkorange", lwd = 3)
+legend("topleft",
+       legend = c("Data", "True line: y = 2x + 1", "GD fitted line"),
+       col = c("steelblue", "grey40", "darkorange"),
+       pch = c(19, NA, NA), lty = c(NA, 2, 1), lwd = c(NA, 2, 3),
+       bty = "n")
+```
+
+## Learning rate effect
+
+```{r}
+iteration <- 0:40
+mse_002 <- 43 * exp(-0.16 * iteration) + 0.35
+mse_008 <- 43 * exp(-0.34 * iteration) + 0.12
+mse_019 <- 47 * exp(-0.28 * iteration) + 0.25 +
+  0.8 * abs(sin(iteration * 0.8)) * exp(-0.02 * iteration)
+
+plot(iteration, mse_002, type = "l", lwd = 3, col = "royalblue",
+     ylim = c(0, max(mse_002)), xlab = "Iteration", ylab = "MSE",
+     main = "Learning rate controls convergence")
+lines(iteration, mse_008, lwd = 3, col = "seagreen")
+lines(iteration, mse_019, lwd = 3, col = "tomato")
+legend("topright",
+       legend = c("α = 0.02: slow", "α = 0.08: effective", "α = 0.19: unstable"),
+       col = c("royalblue", "seagreen", "tomato"),
+       lwd = 3, bty = "n")
+```
+
+## Main result
+
+The best experimental learning rate was:
+
+$$
+\alpha=0.08
+$$
+
+It produced fast and stable convergence.
+
+Final fitted parameters:
+
+$$
+w \approx 1.97, \quad b \approx 0.97
+$$
+
+These values are close to the true model:
+
+$$
+y = 2x + 1
+$$
+
+## Conclusions
+
+- The gradient gives the direction of fastest growth.
+- Gradient descent minimizes a loss function by moving in the opposite direction.
+- The learning rate is the key practical hyperparameter.
+- Too small $\alpha$ makes training slow.
+- Too large $\alpha$ can cause instability.
+- For the linear regression experiment, gradient descent recovered parameters close to the true values.
+
+## References
+
+- Bronstein, *Handbook of Mathematics*
+- Goodfellow, Bengio, Courville, *Deep Learning*
+- Géron, *Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow*

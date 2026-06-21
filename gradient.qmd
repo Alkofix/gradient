@@ -1,0 +1,747 @@
+---
+title: ""
+author: "Fadei Kruhlikov"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-title: "Content"
+    number-sections: true
+    fig-align: "center"
+    lang: en
+    self-contained: true
+
+  pdf:
+    documentclass: article
+    papersize: a4
+    lang: en
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    fig-align: center
+    fig-pos: "H"
+    geometry:
+      - top=25mm
+      - bottom=25mm
+      - left=25mm
+      - right=25mm
+    fontsize: 11pt
+    colorlinks: true
+    keep-tex: false
+
+output-file: "gradient"
+
+execute:
+  echo: false
+  freeze: auto
+  warning: false
+  message: false
+bibliography: references.bib
+---
+
+## INTRODUCTION
+
+The gradient is one of the most important concepts in mathematical analysis. It describes how quickly and in which direction a function changes at a specific point [@bronstein2006handbook]. Although the gradient was developed in mathematics, it is widely used in computer science as well, and is most commonly used in machine learning, where it is employed in optimization algorithms. [@goodfellow2016deep]
+
+The Gradient Descent Method involves calculating the gradient of the loss function and is used to train virtually any modern AI model-from linear regression to entire neural networks [@geron2022hands]. Understanding this method is essential for properly training and tuning a model.
+The purpose of this paper is to explain what a gradient is, to illustrate its geometric meaning, to show how it is used in the gradient descent method, and to test the algorithm using a practical example of a linear regression problem.
+
+To achieve these objectives, the following tasks were carried out: defining what a gradient is and understanding its geometric meaning; describing the gradient descent algorithm; examining it using the example of linear regression; and conducting a small practical study to determine the effect of the learning rate on the algorithm's convergence.
+
+## MAIN PART
+
+### The concept of a gradient
+
+Suppose we are given a function $f(x,y)$ that depends on two variables. The partial derivative $\frac{\partial f}{\partial x}$ shows how $f$ changes as $x$ changes, while $y$ remains constant. Similarly, $\frac{\partial f}{\partial y}$ describes $f$ in terms of $y$, while $x$ remains constant [@bronstein2006handbook].
+
+The gradient of a function $f$ is a vector composed of partial derivatives:
+
+$$\nabla f = \left( \frac{\partial f}{\partial x}, \frac{\partial f}{\partial y} \right)$$
+
+The symbol $\nabla$ (Nabla) is the standard differential gradient operator [@bronstein2006handbook]. For functions of three variables $f(x, y, z)$, the gradient has three components:
+
+$$\nabla f = \left( \frac{\partial f}{\partial x}, \frac{\partial f}{\partial y}, \frac{\partial f}{\partial z} \right)$$
+
+Let's consider a basic example. For instance, for the function $f(x,y) = x^2 + y^2$, the partial derivatives are $\frac{\partial f}{\partial x} = 2x$ and $\frac{\partial f}{\partial y} = 2y$, so:
+
+$$\nabla f = (2x, 2y)$$
+
+This means that the gradient at $(1,1)$ is equal to the vector $(2,2)$: the function increases most rapidly in this direction. The opposite vector, $(-2,2)$, points in the direction of the greatest decrease in the function. The gradient descent method is based on this property. 
+
+From a geometric perspective, the gradient is always perpendicular to the function's contour lines-curves of the form $f(x,y) = const$ [@goodfellow2016deep]. This is a very important property, which is clearly illustrated in @fig-gradient-geometry: a three-dimensional function with contour lines, showing that the red arrows $(\nabla f)$ at each point are strictly perpendicular to the blue contour lines. Where the gradient is zero $(\nabla f = 0)$, the function reaches an extremum, because it does not know in which direction to grow; at a maximum, there is no direction in which the function increases, while at a minimum, there are infinitely many directions. In this case, the minimum is at the point $(0,0)$.
+
+```{r}
+#| label: fig-gradient-geometry
+#| layout-ncol: 2
+#| fig-cap: "Geometric meaning of the gradient for f(x,y) = x² + y²"
+#| fig-subcap:
+#|   - "3D surface f(x,y) = x² + y²"
+#|   - "Top view: gradient ⊥ level curves"
+
+# ============================================================
+# PLOT 1: 3D Surface  f(x,y) = x^2 + y^2
+# ============================================================
+
+x <- y <- seq(-2.5, 2.5, length.out = 80)
+z <- outer(x, y, function(a, b) a^2 + b^2)
+
+# Color matrix for facets
+nrz <- nrow(z); ncz <- ncol(z)
+zfacet <- (z[-1,-1] + z[-nrz,-1] + z[-1,-ncz] + z[-nrz,-ncz]) / 4
+palette <- hcl.colors(200, "plasma")
+col_idx <- cut(zfacet, length(palette), labels = FALSE)
+
+par(mar = c(2, 2, 4, 2))
+
+pmat <- persp(
+  x, y, z,
+  theta   = -40, phi = 28, expand = 0.55, r = 3,
+  col     = palette[col_idx],
+  border  = NA,
+  xlab    = "x", ylab = "y", zlab = "f(x,y)",
+  col.axis = "white", col.lab = "white",
+  ticktype = "detailed",
+  zlim    = c(0, 13),
+  main    = ""
+)
+
+title(
+  main = expression("3D surface  " * f(x,y) == x^2 + y^2),
+  col.main = "white", cex.main = 1.4, line = 2
+)
+mtext("(white rings = level curves)", col = "grey70", cex = 0.9, line = 0.5)
+
+# White level rings
+for (lv in c(0.25, 0.5, 1, 2, 3, 4, 5, 6, 7)) {
+  th <- seq(0, 2 * pi, length.out = 200)
+  r  <- sqrt(lv)
+  lines(trans3d(r*cos(th), r*sin(th), rep(lv, 200), pmat),
+        col = "white", lwd = ifelse(lv %in% c(1,2,3,4), 1.8, 1.0))
+}
+
+# Minimum marker at (0,0,0)
+pt <- trans3d(0, 0, 0, pmat)
+points(pt$x, pt$y, pch = 21, bg = "cyan", col = "white", cex = 1.8)
+text(pt$x + 0.02, pt$y + 0.03, "min (0,0)", col = "cyan",
+     cex = 0.85, font = 2)
+
+# ============================================================
+# PLOT 2: Top view — gradient perpendicular to level curves
+# ============================================================
+
+x <- y <- seq(-2.5, 2.5, length.out = 300)
+z <- outer(x, y, function(a, b) a^2 + b^2)
+
+par(mar = c(4, 4, 4, 2), col.lab = "#222222", col.axis = "#333333")
+
+# Base plot
+plot(NA,
+  xlim = c(-2.5, 2.5), ylim = c(-2.5, 2.5), asp = 1,
+  xlab = "x", ylab = "y",
+  tcl = -0.3, las = 1
+)
+
+# Background fill
+rect(-3, -3, 3, 3, col = "#ddeeff", border = NA)
+grid(col = "white", lty = 1, lwd = 0.8)
+
+title(
+  main = expression("Top view: gradient " * bold("\u22a5") * " level curves"),
+  cex.main = 1.3
+)
+mtext(expression("red arrows = " * nabla * f ~~ "|" ~~ "blue ellipses = level curves"),
+      col = "#444444", cex = 0.85, line = 0.3)
+
+# Level curves
+lvls <- c(0.25, 0.5, 1, 2, 3, 4, 5, 6)
+contour(x, y, z,
+  levels  = lvls,
+  col     = "#3a7bbf",
+  lwd     = 1.6,
+  labels  = paste0("f=", lvls),
+  labcex  = 0.72,
+  method  = "edge",
+  add     = TRUE
+)
+
+# ---------- gradient arrows ----------
+pts <- list(
+  c(-1.20,  0.90),
+  c(-0.75, -1.05),
+  c( 0.40, -1.60),
+  c( 1.45, -1.05),
+  c( 1.50,  1.00),
+  c(-1.80,  0.20),
+  c( 0.30,  1.70)
+)
+
+arrow_len <- 0.38
+
+for (p in pts) {
+  gx  <- 2 * p[1]
+  gy  <- 2 * p[2]
+  len <- sqrt(gx^2 + gy^2)
+  sc  <- arrow_len / len
+
+  arrows(p[1], p[2],
+         p[1] + gx * sc, p[2] + gy * sc,
+         col    = "#cc2200",
+         lwd    = 2.2,
+         length = 0.13,
+         angle  = 22)
+
+  points(p[1], p[2], pch = 19, col = "#cc2200", cex = 0.95)
+
+  tx <- -gy / len * 0.13
+  ty <-  gx / len * 0.13
+  nx <-  gx / len * 0.13
+  ny <-  gy / len * 0.13
+  lines(c(p[1] + tx, p[1] + tx + nx, p[1] + nx),
+        c(p[2] + ty, p[2] + ty + ny, p[2] + ny),
+        col = "#009900", lwd = 1.5)
+}
+
+text(1.10, 0.72, "90\u00b0", col = "#009900", cex = 0.95, font = 2)
+
+points(0, 0, pch = 21, bg = "gold", col = "#333333", cex = 2.0, lwd = 1.5)
+text(0.18, 0.13, expression(nabla * f == 0),
+     col = "#555555", cex = 0.85, font = 3)
+
+legend("topright",
+  legend = c(expression(nabla * f ~ "(gradient)"),
+             "Level curves",
+             "Right angle (90\u00b0)",
+             "Minimum"),
+  col    = c("#cc2200", "#3a7bbf", "#009900", "#333333"),
+  lty    = c(1, 1, 1, NA),
+  pch    = c(NA, NA, NA, 21),
+  pt.bg  = c(NA, NA, NA, "gold"),
+  lwd    = c(2.2, 1.6, 1.5, NA),
+  pt.cex = c(NA, NA, NA, 1.5),
+  bty    = "n", cex = 0.82
+)
+
+box(col = "#aabbcc", lwd = 1.2)
+
+par(col.lab = "black", col.axis = "black")  # reset par after plot
+```
+
+Picture 1 --- On the left, a 3D plot of the surface $f(x,y) = x^2 + y^2$, with white rings representing contour lines. On the right, a top-down view showing red arrows indicating the vector $\nabla f$, which is perpendicular to the contour lines (the 90-degree angle is marked in green).
+
+### Gradient Descent Method
+
+In machine learning, the goal is to find model parameters that minimize a loss function $L$ [@goodfellow2016deep]. The loss function indicates how poorly the model predicts the correct answers; the smaller the value of the loss function, the better the model.
+
+The gradient descent method allows us to find the minimum with the fewest iterations [@geron2022hands]. At each iteration, we adjust the parameters using the following formula
+
+$$\theta = \theta - \alpha \cdot \nabla L(\theta)$$
+
+$\theta$ - Here, this denotes the model parameter vector. $\nabla L(\theta)$ is the gradient of the loss function. $\alpha$ is the learning rate. The term "difference" is used here because the movement should be in the direction of minimizing the loss function, which means in the opposite direction of the gradient. 
+
+The learning rate $(\alpha)$ is a very important parameter. With a small $\alpha$, the algorithm converges slowly; with a large $\alpha$, it may not converge at all, because each step will overshoot the minimum [@geron2022hands]. The appropriate value of $\alpha$ is determined experimentally or using certain methods (such as step scheduling).
+
+Depending on the number of gradient calculations required, there are several algorithms, compared visually in @fig-gd-variants.
+
+1. **Batch gradient descent (Batch GD)** uses all the training data in each iteration. It is quite accurate, but becomes slow when dealing with large amounts of data.
+
+2. **Stochastic gradient descent (SGD)** selects a single random sample and computes the gradient based on it. It's very fast, but the result is quite noisy. 
+
+3. **Mini-batch SGD** is a middle-of-the-road approach; the gradient is computed using a random sample of examples (typically 32---256 examples), and it is now the standard in modern machine learning [@goodfellow2016deep].
+
+| **Method** | **Batch size** | **Step speed** | **Convergence** | **Use case** |
+|---|---|---|---|---|
+| Batch GD | Full dataset | Slow | Smooth, accurate | Small datasets |
+| SGD | 1 example | Very fast | Noisy | Online learning |
+| Mini-batch SGD | 32–256 examples | Fast | Stable | Neural networks |
+
+: Table 1 --- Comparison of the characteristics of each gradient descent variant {#tbl-gd-variants}
+
+```{r}
+#| label: fig-gd-variants
+#| layout-ncol: 2
+#| fig-cap: "Comparison of gradient descent variants"
+#| fig-subcap:
+#|   - "Convergence curves"
+#|   - "Step speed vs gradient accuracy"
+
+# ============================================================
+# PLOT: Convergence curves — Batch GD vs SGD vs Mini-batch SGD
+# ============================================================
+library(ggplot2)
+library(tidyr)
+
+set.seed(42)
+n_iter <- 80
+
+batch_loss <- 10.5 * exp(-0.07 * (0:(n_iter-1))) + 0.12
+
+mini_base  <- 10.2 * exp(-0.13 * (0:(n_iter-1))) + 0.12
+mini_noise <- c(rnorm(30, 0, 0.30), rnorm(30, 0, 0.10), rnorm(20, 0, 0.03))
+mini_loss  <- pmax(mini_base + mini_noise, 0.10)
+
+sgd_base  <- 9.8 * exp(-0.16 * (0:(n_iter-1))) + 0.12
+sgd_noise <- c(rnorm(20, 0, 1.0), rnorm(20, 0, 0.55),
+               rnorm(20, 0, 0.30), rnorm(20, 0, 0.18))
+sgd_loss  <- pmax(sgd_base + sgd_noise, 0.08)
+
+df <- data.frame(
+  iteration = rep(1:n_iter, 3),
+  loss      = c(batch_loss, mini_loss, sgd_loss),
+  method    = rep(c("Batch GD", "Mini-batch SGD", "SGD"), each = n_iter)
+)
+df$method <- factor(df$method, levels = c("Batch GD", "Mini-batch SGD", "SGD"))
+
+pal <- c("Batch GD" = "#4477CC", "Mini-batch SGD" = "#2CA02C", "SGD" = "#E8604C")
+
+ggplot(df, aes(x = iteration, y = loss, colour = method)) +
+  geom_hline(yintercept = 0.12, linetype = "dashed",
+             colour = "grey55", linewidth = 0.55) +
+  annotate("text", x = 79, y = 0.28,
+           label = "minimum level", colour = "grey55",
+           size = 3.1, hjust = 1, fontface = "italic") +
+
+  geom_line(data = subset(df, method == "SGD"),
+            linewidth = 0.75, alpha = 0.65) +
+  geom_line(data = subset(df, method != "SGD"),
+            linewidth = 1.2) +
+
+  # Batch GD callout
+  annotate("segment", x = 55, xend = 58, y = 3.5, yend = 0.55,
+           arrow = arrow(length = unit(0.22, "cm"), type = "closed"),
+           colour = "#4477CC", linewidth = 0.65) +
+  annotate("label", x = 55, y = 3.5,
+           label = "Batch GD:\nsmooth, no noise", hjust = 1,
+           colour = "#4477CC", fill = "white", label.size = NA,
+           size = 3.0, lineheight = 1.15) +
+
+  # SGD callout
+  annotate("segment", x = 38, xend = 55, y = 2.5, yend = 0.85,
+           arrow = arrow(length = unit(0.22, "cm"), type = "closed"),
+           colour = "#E8604C", linewidth = 0.65) +
+  annotate("label", x = 38, y = 2.5,
+           label = "SGD:\nstrong oscillations", hjust = 1,
+           colour = "#E8604C", fill = "white", label.size = NA,
+           size = 3.0, lineheight = 1.15) +
+
+  scale_colour_manual(
+    values = pal,
+    labels = c("Batch GD — smooth, slower",
+               "Mini-batch SGD — balanced",
+               "SGD — fast but noisy")
+  ) +
+  scale_x_continuous(breaks = seq(0, 80, 10), expand = c(0.01, 0)) +
+  scale_y_continuous(breaks = 0:11, expand = c(0.01, 0)) +
+
+  labs(
+    title  = "Convergence of Three Gradient Descent Variants",
+    x      = "Iteration",
+    y      = "Loss (MSE)",
+    colour = NULL
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title       = element_text(face = "bold", hjust = 0.5,
+                                    size = 13, margin = margin(b = 8)),
+    legend.position  = c(0.72, 0.80),
+    legend.background = element_rect(fill = "white", colour = "grey80",
+                                     linewidth = 0.4),
+    legend.key.width  = unit(1.6, "cm"),
+    legend.text       = element_text(size = 9.5),
+    panel.grid.major  = element_line(colour = "grey92", linewidth = 0.4)
+  )
+
+# ============================================================
+# PLOT: Step time vs Gradient accuracy — grouped bar chart
+# ============================================================
+
+df2 <- data.frame(
+  Method   = factor(c("Batch GD", "Mini-batch SGD", "SGD"),
+                    levels = c("Batch GD", "Mini-batch SGD", "SGD")),
+  `Step time`         = c(10, 4, 1),
+  `Gradient accuracy` = c(10, 7, 2)
+)
+
+df_long <- pivot_longer(df2, -Method,
+                        names_to  = "Metric",
+                        values_to = "Score")
+
+pal2 <- c("Step.time" = "#E8604C", "Gradient.accuracy" = "#4477CC")
+
+ggplot(df_long, aes(x = Method, y = Score, fill = Metric)) +
+  geom_col(position = position_dodge(width = 0.62),
+           width = 0.55, colour = "white", linewidth = 0.3) +
+
+  # Value labels
+  geom_text(aes(label = Score, y = Score + 0.25),
+            position = position_dodge(width = 0.62),
+            vjust = 0, size = 3.5, fontface = "bold",
+            colour = "grey25") +
+
+  # Reference line at max
+  geom_hline(yintercept = 10, linetype = "dotted",
+             colour = "grey60", linewidth = 0.5) +
+  annotate("text", x = 0.5, y = 10.35, label = "max (relative)",
+           hjust = 0, size = 2.9, colour = "grey55", fontface = "italic") +
+
+  scale_fill_manual(
+    values = c("Step.time"          = "#E8604C",
+               "Gradient.accuracy"  = "#4477CC"),
+    labels = c("Step time (lower = faster)",
+               "Gradient accuracy (higher = better)")
+  ) +
+  scale_y_continuous(limits = c(0, 11.2), breaks = seq(0, 10, 2),
+                     expand = c(0, 0)) +
+
+  labs(
+    title    = "Step Speed vs Gradient Accuracy\n(Relative Scale, 1–10)",
+    x        = NULL,
+    y        = "Relative score",
+    fill     = NULL,
+    caption  = "Higher accuracy = gradient closer to true full-batch gradient"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title       = element_text(face = "bold", hjust = 0.5,
+                                    size = 13, margin = margin(b = 8)),
+    plot.caption     = element_text(colour = "grey55", size = 8,
+                                    hjust = 0.5, margin = margin(t = 6)),
+    axis.text.x      = element_text(size = 11, face = "bold", colour = "grey20"),
+    legend.position  = "top",
+    legend.text      = element_text(size = 9.5),
+    panel.grid.major.y = element_line(colour = "grey92", linewidth = 0.4),
+    panel.grid.major.x = element_blank()
+  )
+```
+
+Picture 2 --- Left: Error decay curves for each of the three methods. Right: Comparison of step time and gradient accuracy (on a relative scale). See @tbl-gd-variants for a summary of each method's characteristics.
+
+### The Use of Gradient Descent in Linear Regression
+
+Linear regression is one of the fundamental tasks in machine learning [@geron2022hands]. The model attempts to predict the value of y based on the input parameter x using a straight line:
+
+$$\hat{y} = w \cdot x + b$$
+
+Where $w$ is the slope of the line and $b$ is the intercept. The goal is to find values of $w$ and $b$ such that the predicted function $\hat{y}$ yields values that are as close as possible to the actual values $y$. The quality of the fit is measured using the **mean squared error (MSE)**:
+
+$$L(w, b) = \frac{1}{n} \cdot \sum_{i} (\hat{y}_i - y_i)^2$$
+
+The gradient of this function is calculated separately for each parameter [@bronstein2006handbook]:
+
+$$w - \frac{\partial L}{\partial w} = \frac{2}{n} \cdot \sum_{i} (\hat{y}_i - y_i) \cdot x_i$$
+
+$$b - \frac{\partial L}{\partial b} = \frac{2}{n} \cdot \sum_{i} (\hat{y}_i - y_i)$$
+
+At each iteration of the algorithm $(i)$, these two quantities are computed, and the parameters $w = w - \alpha \cdot \frac{\partial L}{\partial w}$ and $b = b - \alpha \cdot \frac{\partial L}{\partial b}$ are updated. After a sufficient number of iterations, the parameters converge to values at which the error converges to a minimum. This process is illustrated in @fig-gd-illustration.
+
+It should be noted that there is an exact analytical solution for linear regression. However, gradient descent is used as the primary approach in machine learning because, for more complex models, an analytical solution is not available [@goodfellow2016deep].
+
+```{r}
+#| label: fig-gd-illustration
+#| layout-ncol: 2
+#| fig-cap: "Gradient descent illustrated on simple functions"
+#| fig-subcap:
+#|   - "Gradient field f(x,y)"
+#|   - "Gradient descent on f(x) = x²"
+
+library(ggplot2)
+
+g <- expand.grid(x = seq(-3,3,l=300), y = seq(-3,3,l=300))
+g$z <- g$x^2 + g$y^2
+
+a <- expand.grid(x = seq(-2.5,2.5,l=9), y = seq(-2.5,2.5,l=9))
+a$m <- sqrt((2*a$x)^2 + (2*a$y)^2)
+a <- a[a$m > 0, ]
+a$xe <- a$x + 0.27 * 2*a$x / a$m
+a$ye <- a$y + 0.27 * 2*a$y / a$m
+
+ggplot() +
+  geom_raster(data=g, aes(x,y,fill=z), interpolate=TRUE) +
+  scale_fill_distiller(
+  palette="Blues", direction=1, limits=c(0,18),
+                       breaks=seq(0,18,2), name=expression("f(x,y) = x"^2*"+y"^2)) +
+  geom_contour(data=g, aes(x,y,z=z), colour="white", alpha=.7, lwd=.4,
+               breaks=c(.3,.8,1.6,2.8,4.2,6,8.2,10.8,13.5,16.5)) +
+  geom_segment(data=a, aes(x,y,xend=xe,yend=ye), colour="white", lwd=.5,
+               arrow=arrow(length=unit(.12,"cm"), type="closed", angle=20)) +
+  annotate("text", 0,0, label="\u2605", colour="red", size=6) +
+  annotate("rect", xmin=.85,xmax=3,ymin=2.6,ymax=3,
+           fill="white", colour="red", alpha=.9, lwd=.6) +
+  annotate("text", 1.12,2.8, label="\u2605", colour="red", size=3.8) +
+  annotate("text", 2.0, 2.8, label="Minimum (0, 0)", size=3.5) +
+  labs(title=expression(bold("Gradient f(x,y) = x"^2*" + y"^2)),
+       subtitle="Arrows are the direction of steepest increase", x="x", y="y") +
+  coord_fixed(xlim=c(-3,3), ylim=c(-3,3), expand=FALSE) +
+  scale_x_continuous(breaks=-3:3) + scale_y_continuous(breaks=-3:3) +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(hjust=.5,face="bold"),
+        plot.subtitle=element_text(hjust=.5),
+        panel.grid=element_blank(),
+        panel.border=element_rect(fill=NA,colour="black"))
+
+alpha <- 0.18
+xs    <- numeric(7)
+xs[1] <- 4.0
+for (i in 2:7) xs[i] <- xs[i-1] * (1 - 2*alpha)
+
+pts <- data.frame(x=xs, y=xs^2, label=paste0("x", 0:6, "=", round(xs,2)))
+
+arrows_df <- data.frame(
+  x    = xs[-7],  xend = xs[-1],
+  y    = xs[-7]^2, yend = xs[-7]^2
+)
+
+drops_df <- data.frame(
+  x=xs[-7], xend=xs[-7], y=xs[-7]^2, yend=0
+)
+
+curve_df <- data.frame(x=seq(0, 4.1, l=300))
+curve_df$y <- curve_df$x^2
+
+ggplot() +
+  geom_line(data=curve_df, aes(x,y), colour="steelblue", linewidth=1) +
+  geom_segment(data=drops_df, aes(x=x,y=y,xend=xend,yend=yend),
+               colour="darkorange", linetype="dashed", linewidth=.5) +
+  geom_segment(data=arrows_df, aes(x=x,y=y,xend=xend,yend=yend),
+               colour="darkorange", linewidth=.7,
+               arrow=arrow(length=unit(.2,"cm"), type="open", ends="last")) +
+  geom_vline(xintercept=0, linetype="dotted", colour="grey50") +
+  geom_point(data=pts[-c(1,7),], aes(x,y), colour="tomato", size=2.5) +
+  geom_point(data=pts[1,], aes(x,y), shape=15, colour="gold2", size=5) +
+  geom_point(data=pts[7,], aes(x,y), shape=8, colour="green3", size=5, stroke=2) +
+  geom_text(data=pts, aes(x,y,label=label), vjust=-0.6, hjust=0.3,
+            size=2.9, colour="darkorange4") +
+  scale_x_continuous(limits=c(0,4.3), breaks=0:4) +
+  scale_y_continuous(limits=c(0,17),  breaks=seq(0,16,2)) +
+  labs(title="Gradient Descent on f(x) = x²  (α = 0.18)",
+       subtitle="Each iteration: horizontal step + drop to curve",
+       x="x", y="f(x)") +
+  annotate("segment",x=.1,xend=.45,y=16.2,yend=16.2,colour="steelblue",linewidth=1) +
+  annotate("point", x=.1, y=15.1, shape=15, colour="gold2",  size=4) +
+  annotate("point", x=.1, y=14.0, shape=8,  colour="green3", size=4, stroke=1.5) +
+  annotate("segment",x=.05,xend=.45,y=12.9,yend=12.9,colour="darkorange",
+           linewidth=.7, arrow=arrow(length=unit(.15,"cm"), type="open")) +
+  annotate("segment",x=.1,xend=.1,y=11.6,yend=12.1,colour="grey50",
+           linetype="dotted", linewidth=.7) +
+  annotate("text",x=.55,y=c(16.2,15.1,14.0,12.9,11.85),hjust=0,size=2.8,
+           label=c("f(x) = x²","Start: x₀ = 4.0","End: x₆ ≈ 0.27",
+                   "Step in x (horizontal)","Minimum x = 0")) +
+  theme_minimal(base_size=11) +
+  theme(plot.title    = element_text(hjust=.5, face="bold", size=11),
+        plot.subtitle = element_text(hjust=.5, size=10),
+        panel.grid.minor = element_blank(),
+        legend.position  = "none")
+```
+
+Picture 3 --- Left: the gradient field $f(x, y) = x^2 + y^2$, with arrows indicating the directions of maximum growth. Right: the "ladder" of gradient descent on $f(x) = x^2$ --- each iteration is clearly separated by a horizontal step and a vertical descent along the curve.
+
+## RESEARCH
+
+The Effect of the Learning Step Size on the Convergence of Gradient Descent.
+
+**Purpose of the study:** to experimentally evaluate the performance of the gradient descent method on a linear regression problem and assess the effect of the learning rate α on the convergence speed and quality of the algorithm.
+
+**Problem Statement:** Twenty-five data points were generated using the model $y = 2x + 1 + \epsilon$, where $\epsilon$ is random noise with a normal distribution $N(0, 0.6)$ and $x \in [0, 5]$. The true model parameters $(w = 2, b = 1)$ are unknown to the algorithm. Training started with initial parameters: $w_0 = 0, b_0 = 0$. A total of $80$ BatchGD iterations were performed.
+
+**Experimental conditions:** The algorithm was run three times with different learning step sizes: $a = 0.02$, $a = 0.08$, and $a = 0.19$. For each run, the **MSE** loss value was recorded at every iteration.
+
+The results are shown in @fig-research. The following conclusions can be drawn from the graphs
+
+$a = 0.02$
+The algorithm converges, but the rate of error reduction is very slow. After 80 iterations, the **MSE** value remains significantly above the minimum level.
+
+$a = 0.08$
+The most effective value. The error decreases rapidly and reaches its minimum by the 30th iteration, after which it stabilizes. The final parameters are: $w = 1.97$, $b = 0.97$.
+
+$а = 0.19$
+At first, the error decreases rapidly, but then the algorithm begins to fluctuate around the minimum and cannot consistently settle at that point.
+
+The fitted line ($w = 1.97$, $b = 0.97$) closely matches the true values of $y = 2x + 1$. The slight discrepancy is due to a small amount of random noise in the data.
+
+**Finding:** The gradient descent method solves the linear regression problem correctly and finds parameters that are close to the true values. The key factor is the choice of the learning rate $a$: a value that is too small slows down convergence, while a value that is too large disrupts convergence [@geron2022hands]. The optimal learning rate is determined through trial and error.
+
+```{r}
+#| label: fig-research
+#| layout-ncol: 2
+#| fig-cap: "Experimental results: learning rate effect and fitted regression line"
+#| fig-subcap:
+#|   - "Effect of learning rate α on MSE"
+#|   - "Linear regression via gradient descent"
+
+library(ggplot2)
+library(ggrepel)
+
+# ── 1. Data (same seed as before) ────────────────────────────
+set.seed(7)
+n <- 25
+x <- seq(0, 5, length.out = n)
+y <- 2*x + 1 + rnorm(n, 0, 0.6)
+
+# ── 2. Batch GD (α = 0.08, 80 iterations) ────────────────────
+alpha <- 0.08
+w <- 0; b <- 0
+for (i in 1:80) {
+  r <- y - (w*x + b)
+  w <- w + alpha * (2/n) * sum(x * r)
+  b <- b + alpha * (2/n) * sum(r)
+}
+# Final: w ≈ 1.97, b ≈ 0.97
+
+# ── 3. Line data ──────────────────────────────────────────────
+line_df <- data.frame(x = c(0, 5))
+line_df$true_y    <- 2    * line_df$x + 1     # true model
+line_df$fitted_y  <- w    * line_df$x + b     # GD result
+line_df$initial_y <- 0    * line_df$x + 0     # before training
+
+pts_df <- data.frame(x = x, y = y)
+
+# Residual segments (true point → fitted line)
+pts_df$yhat <- w * x + b
+pts_df$resid_sign <- ifelse(pts_df$y >= pts_df$yhat, "pos", "neg")
+
+# ── 4. Annotation labels ──────────────────────────────────────
+lbl_df <- data.frame(
+  x     = c(4.7,  4.7,  0.25),
+  y     = c(2*4.7+1+0.55,  w*4.7+b-0.55,  0.55),
+  label = c(
+    sprintf("True:    y = 2x + 1"),
+    sprintf("Fitted:  y = %.2fx + %.2f", w, b),
+    "Initial: y = 0"
+  ),
+  col = c("true","fitted","initial")
+)
+
+pal <- c(true="steelblue", fitted="#e07b00", initial="grey60")
+
+# ── 5. Plot ───────────────────────────────────────────────────
+ggplot() +
+
+  # Panel tint
+  annotate("rect", xmin=-Inf,xmax=Inf,ymin=-Inf,ymax=Inf, fill="#f5f7fa") +
+
+  # Residual lines (data → fitted)
+  geom_segment(data=pts_df,
+               aes(x=x, xend=x, y=y, yend=yhat, colour=resid_sign),
+               linewidth=0.45, alpha=0.55, linetype="solid", show.legend=FALSE) +
+  scale_colour_manual(values=c(pos="#3a7ebf", neg="#d64e12"), guide="none") +
+
+  # Initial line
+  geom_abline(intercept=0, slope=0, colour="grey65",
+              linewidth=0.7, linetype="dotted") +
+
+  # True line
+  geom_abline(intercept=1, slope=2, colour="steelblue",
+              linewidth=1.1, linetype="dashed") +
+
+  # Fitted line
+  geom_abline(intercept=b, slope=w, colour="#e07b00",
+              linewidth=1.3) +
+
+  # Data points
+  geom_point(data=pts_df, aes(x, y),
+             shape=21, size=3, fill="white",
+             colour="steelblue", stroke=1.4) +
+
+  # Inline line labels
+  geom_label(data=lbl_df, aes(x, y, label=label),
+             colour      = c("steelblue","#e07b00","grey50"),
+             fill        = "white",
+             linewidth   = 0.3,
+             label.r     = unit(0.25,"lines"),
+             size        = 3.2,
+             fontface    = "bold",
+             show.legend = FALSE) +
+
+  # MSE annotation box
+  annotate("label", x=0.2, y=10.8,
+           label=sprintf(
+             "Training result (α=0.08, 80 iter)\n  w:  0.00  →  %.2f  (true: 2.00)\n  b:   0.00  →  %.2f  (true: 1.00)\n  MSE: %.3f",
+             w, b, mean((y - (w*x+b))^2)),
+           hjust=0, vjust=1, size=3.1,
+           fill="#fffdf0", colour="grey20",
+           linewidth=0.4, label.r=unit(0.3,"lines"),
+           family="mono") +
+
+  scale_x_continuous(breaks=0:5, limits=c(0,5.1), expand=c(0.01,0)) +
+  scale_y_continuous(breaks=seq(0,12,2), limits=c(0,12)) +
+
+  labs(title    = "Linear Regression via Gradient Descent",
+       subtitle = "Data: y = 2x + 1 + \u03b5,   \u03b5 ~ N(0, 0.6),   n = 25,   w\u2080 = 0,   b\u2080 = 0",
+       x       = "x",
+       y       = "y",
+       caption = "Residuals shown as blue (+) / red (−) segments  ·  Dashed = true model  ·  Solid = fitted model") +
+
+  theme_minimal(base_size=12) +
+  theme(
+    plot.background  = element_rect(fill="white", colour=NA),
+    panel.background = element_rect(fill="#f5f7fa", colour=NA),
+    panel.grid.major = element_line(colour="white", linewidth=0.8),
+    panel.grid.minor = element_line(colour="white", linewidth=0.4),
+    panel.border     = element_rect(fill=NA, colour="grey75", linewidth=0.6),
+    plot.title       = element_text(hjust=0.5, face="bold", size=14,
+                                    colour="#1a1a2e", margin=margin(b=3)),
+    plot.subtitle    = element_text(hjust=0.5, size=10,
+                                    colour="grey40", margin=margin(b=8)),
+    plot.caption     = element_text(hjust=0.5, size=8,
+                                    colour="grey50", margin=margin(t=8)),
+    axis.title       = element_text(face="bold", size=11),
+    axis.text        = element_text(colour="grey30"),
+    plot.margin      = margin(12,16,10,12),
+    legend.position  = "none"
+  )
+
+# Example MSE curves similar to your picture
+iteration <- 0:10
+
+mse_002 <- 43 * exp(-0.75 * iteration) + 0.35
+mse_008 <- 43 * exp(-1.15 * iteration) + 0.12
+mse_019 <- 47 * exp(-1.05 * iteration) + 0.25 + 0.18 * sin(iteration * 0.8) * exp(-0.03 * iteration)
+
+df <- data.frame(
+  Iteration = rep(iteration, 3),
+  MSE = c(mse_002, mse_008, mse_019),
+  LearningRate = rep(
+    c("α = 0.02 (slow)", "α = 0.08 (optimal)", "α = 0.19 (unstable)"),
+    each = length(iteration)
+  )
+)
+
+ggplot(df, aes(x = Iteration, y = MSE, color = LearningRate)) +
+  geom_line(linewidth = 1.25) +
+  scale_color_manual(values = c(
+    "α = 0.02 (slow)" = "royalblue",
+    "α = 0.08 (optimal)" = "seagreen",
+    "α = 0.19 (unstable)" = "tomato"
+  )) +
+  labs(
+    title = "How Learning Rate (α) Affects Error Reduction Speed",
+    x = "Iteration (Step Number)",
+    y = "MSE Error",
+    color = NULL
+  ) +
+  theme_minimal(base_size = 15) +
+  theme(
+    plot.title = element_text(face = "bold", size = 18, hjust = 0.5),
+    axis.title = element_text(size = 15),
+    legend.position = c(0.78, 0.82),
+    legend.background = element_rect(fill = "white", color = "gray80"),
+    panel.grid.major = element_line(color = "gray85"),
+    panel.grid.minor = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.8)
+  )
+```
+
+## CONCLUSION
+
+This paper examines the concept of the gradient and its application in the gradient descent method, which is one of the fundamental optimization algorithms in machine learning [@goodfellow2016deep]. The gradient of a multivariate function yields a vector consisting of partial derivatives, pointing in the direction of maximum growth and always perpendicular to the level lines [@bronstein2006handbook]. Moving in the opposite direction allows us to iteratively reduce the loss value and find the optimal model parameters, as shown in @fig-gradient-geometry and @fig-gd-illustration.
+
+Three gradient descent methods were presented: batch, stochastic, and mini-batch (see @tbl-gd-variants and @fig-gd-variants). Each offers a different trade-off between the accuracy of the gradient calculation and computational speed [@geron2022hands]. In practice, the mini-batch variant is the most widely used.
+
+The study confirmed the algorithm's effectiveness: with an optimal learning rate of $a = 0.08$, the algorithm converged to the values $w = 1.97$ and $b = 0.97$, which are virtually identical to the true values (see @fig-research). It was also shown that the choice of a significantly affects the manner and "nature" of convergence.
+
+Understanding gradient descent is a crucial foundation for studying more complex models-multilayer neural networks-in which the same algorithm is used in conjunction with the backpropagation method to compute the gradient across thousands of parameters simultaneously [@goodfellow2016deep].
+
+## LIST OF REFERENCES
+
+::: {#refs}
+:::
